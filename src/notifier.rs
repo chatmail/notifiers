@@ -92,7 +92,7 @@ async fn wakeup(
             info!("Removing FCM token {key_device_token}");
             schedule
                 .remove_token(&key_device_token)
-                .with_context(|| format!("Failed to remove {}", &key_device_token))?;
+                .with_context(|| format!("Failed to remove {}", key_device_token))?;
             return Ok(());
         }
         NotificationToken::ApnsSandbox(token) => (sandbox_client, token),
@@ -146,11 +146,11 @@ async fn wakeup(
                 .inc();
             info!(
                 "Removing token {} due to error {:?}.",
-                &key_device_token, res
+                key_device_token, res
             );
             schedule
                 .remove_token(&key_device_token)
-                .with_context(|| format!("Failed to remove {}", &key_device_token))?;
+                .with_context(|| format!("Failed to remove {}", key_device_token))?;
         }
         Err(err) => {
             metrics
