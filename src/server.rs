@@ -442,7 +442,7 @@ async fn notify_apns(
             Ok(StatusCode::OK)
         }
         Err(ResponseError(res)) => {
-            info!("Removing token {} due to error {:?}.", &device_token, res);
+            info!("Removing token {} due to error {:?}.", device_token, res);
 
             state
                 .metrics()
@@ -470,7 +470,7 @@ async fn notify_apns(
                 //
                 // Unsubscribe invalid token from heartbeat notification if it is subscribed.
                 if let Err(err) = schedule.remove_token(&device_token) {
-                    error!("failed to remove {}: {:?}", &device_token, err);
+                    error!("failed to remove {}: {:?}", device_token, err);
                 }
                 // Return 410 Gone response so email server can remove the token.
                 Ok(StatusCode::GONE)
