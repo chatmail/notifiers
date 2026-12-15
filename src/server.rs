@@ -172,7 +172,8 @@ async fn notify_webpush(
                 details: String::new(),
             })
             .inc();
-        return Ok(StatusCode::INTERNAL_SERVER_ERROR);
+        // Return OK status so notification is not queued.
+        return Ok(StatusCode::OK);
     };
 
     let request = WebPushBuilder::new(
