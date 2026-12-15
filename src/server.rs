@@ -150,6 +150,13 @@ impl FromStr for NotificationToken {
 
 /// Notify Web Push endpoint
 ///
+/// chatmail/relays can handle only 2 status code for the moment: 200 and 410
+///
+/// If the server returns an error that indicates a temporary outage, we return
+/// 200. The user will miss the notification because we won't retry for that notif.
+///
+/// If any other error occurs, we return 410 to avoid zombies subscriptions.
+///
 /// Defined by 3 RFC:
 /// - Server to Server API in [RFC8030](https://www.rfc-editor.org/rfc/rfc8030)
 /// - Encryption in [RFC8291](https://www.rfc-editor.org/rfc/rfc8291)
@@ -203,13 +210,28 @@ async fn notify_webpush(
                 })
                 .inc();
             e
-        })?;
+        });
 
-    let status = res.status();
+    if let Err(e) = res {
+        if e.is_connect() || e.is_timeout() {
+            return Ok(StatusCode::OK);
+        } else {
+            return Ok(StatusCode::GONE);
+        }
+    }
+
+    let status = res?.status();
     // Map web push responses to chatmail/relay notifier values
+
+    // For the moment, we always return 410 if we don't receive 200
+    // until chatmail/relay can handle other status codes
     match status.as_u16() {
-        201 => {
+        200 | 201 => {
             metrics.webpush_notifications_total.inc();
+            Ok(StatusCode::OK)
+        }
+        429 => {
+            // the relay won't retry to send the notif, but at least keep the token
             Ok(StatusCode::OK)
         }
         _ if status.is_client_error() => {
@@ -232,9 +254,11 @@ async fn notify_webpush(
                     details: String::new(),
                 })
                 .inc();
-            Ok(StatusCode::INTERNAL_SERVER_ERROR)
+            // The server is likely in a temporary outage
+            Ok(StatusCode::OK)
         }
-        _ => Ok(status),
+        // When chatmail/relay can handle more status codes: return the upstream status
+        _ => Ok(StatusCode::GONE),
     }
 }
 
@@ -551,7 +575,8 @@ async fn notify_device(
                 &ua_auth,
                 metrics,
             )
-            .await?
+            .await
+            .unwrap_or(StatusCode::GONE)
         }
         NotificationToken::UBports(token) => {
             let client = state.http_client().clone();
