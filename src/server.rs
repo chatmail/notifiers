@@ -55,6 +55,15 @@ impl IntoResponse for AppError {
     }
 }
 
+fn strip_openpgp_prefix(token: &str) -> Option<&str> {
+    if !token.starts_with("openpgp:") {
+        return None;
+    }
+    token
+        .rsplit_once(":")
+        .map(|(_, openpgp_token)| openpgp_token)
+}
+
 /// Registers a device for heartbeat notifications.
 async fn register_device(
     axum::extract::State(state): axum::extract::State<State>,
@@ -63,7 +72,7 @@ async fn register_device(
     let query: DeviceQuery = serde_json::from_str(&body)?;
 
     let mut device_token = query.token;
-    if let Some(openpgp_device_token) = device_token.strip_prefix("openpgp:") {
+    if let Some(openpgp_device_token) = strip_openpgp_prefix(&device_token) {
         device_token = state.openpgp_decryptor().decrypt(openpgp_device_token)?;
     }
 
@@ -525,7 +534,7 @@ async fn notify_device(
     mut device_token: String,
 ) -> Result<StatusCode, AppError> {
     // Decrypt the token if it is OpenPGP-encrypted.
-    if let Some(openpgp_device_token) = device_token.strip_prefix("openpgp:") {
+    if let Some(openpgp_device_token) = strip_openpgp_prefix(&device_token) {
         match state.openpgp_decryptor().decrypt(openpgp_device_token) {
             Ok(decrypted_device_token) => {
                 device_token = decrypted_device_token;
@@ -619,4 +628,25 @@ async fn notify_device(
         }
     };
     Ok(status_code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_strip_openpgp_v1() -> Result<()> {
+        let token = "openpgp:azAZ+/09";
+        let openpgp_token = strip_openpgp_prefix(token);
+        assert_eq!(Some("azAZ+/09"), openpgp_token);
+        Ok(())
+    }
+
+    #[test]
+    fn test_strip_openpgp_v2() -> Result<()> {
+        let token = "openpgp:v2:daff8702-116d-4cdb-9d57-a94e8ef8ddc4:azAZ+/09";
+        let openpgp_token = strip_openpgp_prefix(token);
+        assert_eq!(Some("azAZ+/09"), openpgp_token);
+        Ok(())
+    }
 }
